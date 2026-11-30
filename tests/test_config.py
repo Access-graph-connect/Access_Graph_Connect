@@ -23,6 +23,7 @@ def test_production_settings_require_valid_encryption_key() -> None:
             environment="production",
             secret_key="a-unique-production-signing-key-that-is-long-enough",
             token_encryption_key="not-a-fernet-key",
+            session_cookie_secure=True,
         )
 
 
@@ -33,6 +34,7 @@ def test_production_settings_require_encryption_key() -> None:
             environment="production",
             secret_key="a-unique-production-signing-key-that-is-long-enough",
             token_encryption_key="",
+            session_cookie_secure=True,
         )
 
 
@@ -42,6 +44,7 @@ def test_production_settings_accept_valid_secrets() -> None:
         environment="production",
         secret_key="a-unique-production-signing-key-that-is-long-enough",
         token_encryption_key=Fernet.generate_key().decode(),
+        session_cookie_secure=True,
     )
 
     assert settings.environment == "production"
@@ -56,6 +59,11 @@ def test_local_demo_allows_demo_signing_key_without_encryption_key() -> None:
     )
 
     assert settings.environment == "demo"
+
+
+def test_sync_interval_must_be_positive() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, sync_interval_seconds=0)
 
 
 def test_app_startup_rejects_weak_production_secrets(monkeypatch) -> None:

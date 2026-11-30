@@ -15,6 +15,11 @@ EXPECTED_TABLES = {
     "webhook_inbox",
     "connector_events",
     "credential_vault",
+    "user_accounts",
+    "tenant_memberships",
+    "user_sessions",
+    "oauth_attempts",
+    "github_installation_assignments",
 }
 
 
@@ -37,6 +42,38 @@ def test_alembic_upgrade_head_creates_schema(tmp_path, monkeypatch) -> None:
         "provider_connections"
     )}
     assert "credential_expires_at" in columns
+    assert "sync_not_before" in columns
+
+
+def test_upgrade_preserves_existing_tenants_and_connections(tmp_path, monkeypatch) -> None:
+    url = f"sqlite:///{tmp_path / 'old-schema.db'}"
+    monkeypatch.setenv("DATABASE_URL", url)
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+    try:
+        config = Config("alembic.ini")
+        command.upgrade(config, "4f52c9a1d837")
+        engine = create_engine(url)
+        with engine.begin() as connection:
+            connection.execute(text(
+                "INSERT INTO tenants (id,name,created_at,updated_at) "
+                "VALUES ('11111111111111111111111111111111','Existing','2026-01-01','2026-01-01')"
+            ))
+            connection.execute(text(
+                "INSERT INTO provider_connections "
+                "(id,tenant_id,provider,external_workspace_id,scopes,status,settings,created_at,updated_at) "
+                "VALUES ('22222222222222222222222222222222','11111111111111111111111111111111',"
+                "'GITHUB','42','[]','ACTIVE','{}','2026-01-01','2026-01-01')"
+            ))
+        command.upgrade(config, "head")
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT name,is_demo FROM tenants")).one() == ("Existing", 0)
+            assert connection.execute(text(
+                "SELECT external_workspace_id,status FROM provider_connections"
+            )).one() == ("42", "ACTIVE")
+    finally:
+        get_settings.cache_clear()
 
 
 def test_upgrade_encrypts_legacy_plaintext_credentials(tmp_path, monkeypatch) -> None:

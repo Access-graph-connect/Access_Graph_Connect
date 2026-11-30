@@ -20,7 +20,7 @@ GITHUB_PAYLOAD = json.loads(
 )
 
 
-def test_dashboard_labels_live_and_simulated_data() -> None:
+def test_dashboard_separates_live_and_simulated_data(authenticate) -> None:
     tenant_id = uuid.uuid4()
     with session_scope() as db:
         db.add(Tenant(id=tenant_id, name=f"dashboard-{tenant_id.hex[:8]}"))
@@ -49,15 +49,19 @@ def test_dashboard_labels_live_and_simulated_data() -> None:
         assert run.status is SyncStatus.PARTIAL
         assert run.counts["coverage_notes"] == 1
 
-    response = client.get("/dashboard", params={"tenant_id": str(tenant_id)})
+    authenticate(client, tenant_id)
+    response = client.get("/dashboard")
 
     assert response.status_code == 200
     assert "Live provider data" in response.text
-    assert "Simulated data" in response.text
+    assert "Simulated Notion fixture only" not in response.text
     assert "AccessGraph Connect" in response.text
+    simulated = client.get("/dashboard", params={"mode": "simulated"})
+    assert "Simulated data" in simulated.text
+    assert "Live provider data" not in simulated.text
 
 
-def test_dashboard_tenant_scope_excludes_other_tenant_data() -> None:
+def test_dashboard_tenant_scope_excludes_other_tenant_data(authenticate) -> None:
     tenant_id = uuid.uuid4()
     other_tenant_id = uuid.uuid4()
     with session_scope() as db:
@@ -76,8 +80,33 @@ def test_dashboard_tenant_scope_excludes_other_tenant_data() -> None:
             )
         )
 
-    response = client.get("/dashboard", params={"tenant_id": str(tenant_id)})
+    authenticate(client, tenant_id)
+    response = client.get("/dashboard", params={"tenant_id": str(other_tenant_id)})
 
     assert response.status_code == 200
-    assert "No apps connected yet." in response.text
-    assert "Simulated data" not in response.text
+    assert "No live apps connected yet" in response.text
+    assert "Simulated Notion fixture only" not in response.text
+
+
+def test_live_inventory_search_and_provider_filter(authenticate) -> None:
+    tenant_id = uuid.uuid4()
+    with session_scope() as db:
+        db.add(Tenant(id=tenant_id, name=f"search-{tenant_id}"))
+        connection = ProviderConnection(
+            tenant_id=tenant_id, provider=Provider.GITHUB,
+            external_workspace_id="search-test", status=ConnectionStatus.ACTIVE,
+        )
+        db.add(connection)
+        db.flush()
+        upsert_snapshot(db, tenant_id, connection.id, normalize_github_payload(GITHUB_PAYLOAD))
+    authenticate(client, tenant_id)
+    response = client.get(
+        "/dashboard", params={"section": "identities", "q": "outside-collab", "provider": "github"}
+    )
+    assert response.status_code == 200
+    assert "outside-collab" in response.text
+    assert "No matching records." not in response.text
+    filtered = client.get(
+        "/dashboard", params={"section": "identities", "q": "outside-collab", "provider": "slack"}
+    )
+    assert "No matching records." in filtered.text

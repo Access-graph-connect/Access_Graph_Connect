@@ -103,6 +103,7 @@ class SlackClient:
         item_type: type | tuple[type, ...] = dict,
     ) -> Iterator[Any]:
         cursor: str | None = None
+        visited: set[str] = set()
         while True:
             request_params = {"limit": 200, **(params or {})}
             if cursor:
@@ -118,11 +119,20 @@ class SlackClient:
                     f"unexpected item in {result_key!r} from Slack method {method}"
                 )
             yield from items
-            metadata = payload.get("response_metadata") or {}
-            next_cursor = metadata.get("next_cursor") if isinstance(metadata, dict) else None
-            cursor = str(next_cursor) if next_cursor else None
+            metadata = payload.get("response_metadata")
+            if metadata is None:
+                metadata = {}
+            if not isinstance(metadata, dict):
+                raise ProviderDataError(f"invalid pagination metadata from Slack method {method}")
+            next_cursor = metadata.get("next_cursor")
+            if next_cursor is not None and not isinstance(next_cursor, str):
+                raise ProviderDataError(f"invalid pagination cursor from Slack method {method}")
+            cursor = next_cursor or None
             if not cursor:
                 return
+            if cursor in visited:
+                raise ProviderDataError(f"repeated pagination cursor from Slack method {method}")
+            visited.add(cursor)
 
 
 class SlackConnector:
@@ -152,6 +162,8 @@ class SlackConnector:
                 raise ProviderDataError("Slack auth.test did not return a team id")
 
             users = list(client.paginate("users.list", "members"))
+            if any(not user.get("id") for user in users):
+                raise ProviderDataError("Slack user is missing an id")
             channels = list(
                 client.paginate(
                     "conversations.list",
@@ -162,6 +174,8 @@ class SlackConnector:
                     },
                 )
             )
+            if any(not channel.get("id") for channel in channels):
+                raise ProviderDataError("Slack channel is missing an id")
             memberships: dict[str, list[str]] = {}
             for channel in channels:
                 channel_id = channel.get("id")
@@ -187,6 +201,7 @@ class SlackConnector:
         return {
             "provider": "slack",
             "workspace": {"id": str(team_id), "name": auth.get("team")},
+            "app_id": context.settings.get("app_id"),
             "users": users,
             "channels": channels,
             "memberships": memberships,

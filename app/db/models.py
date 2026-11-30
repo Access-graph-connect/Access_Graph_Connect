@@ -37,9 +37,73 @@ class Tenant(Base, TimestampMixin):
 
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(sa.String(200), unique=True, nullable=False)
+    is_demo: Mapped[bool] = mapped_column(
+        sa.Boolean, nullable=False, default=False, server_default=sa.false()
+    )
 
     connections: Mapped[list["ProviderConnection"]] = relationship(
         back_populates="tenant"
+    )
+
+
+class UserAccount(Base, TimestampMixin):
+    __tablename__ = "user_accounts"
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+    username: Mapped[str] = mapped_column(sa.String(200), unique=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(sa.String(512), nullable=False)
+    is_active: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=True)
+    is_demo: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False)
+    selected_tenant_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("tenants.id"))
+    failed_logins: Mapped[int] = mapped_column(sa.Integer, nullable=False, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTimeTz)
+
+
+class TenantMembership(Base):
+    __tablename__ = "tenant_memberships"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("user_accounts.id"), primary_key=True
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("tenants.id"), primary_key=True
+    )
+
+
+class UserSession(Base):
+    __tablename__ = "user_sessions"
+
+    token_hash: Mapped[str] = mapped_column(sa.String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("user_accounts.id"), index=True, nullable=False
+    )
+    selected_tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("tenants.id")
+    )
+    csrf_token: Mapped[str] = mapped_column(sa.String(128), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTimeTz, nullable=False)
+
+
+class OAuthAttempt(Base):
+    __tablename__ = "oauth_attempts"
+
+    state_hash: Mapped[str] = mapped_column(sa.String(64), primary_key=True)
+    session_hash: Mapped[str] = mapped_column(
+        sa.ForeignKey("user_sessions.token_hash", ondelete="CASCADE"), nullable=False
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("tenants.id"), nullable=False)
+    provider: Mapped[str] = mapped_column(sa.String(20), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTimeTz, nullable=False)
+    installation_id: Mapped[str | None] = mapped_column(sa.String(200))
+    pkce_verifier: Mapped[str | None] = mapped_column(sa.String(128))
+
+
+class GitHubInstallationAssignment(Base):
+    __tablename__ = "github_installation_assignments"
+
+    installation_id: Mapped[str] = mapped_column(sa.String(200), primary_key=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        sa.ForeignKey("tenants.id"), nullable=False
     )
 
 
@@ -70,6 +134,7 @@ class ProviderConnection(Base, TimestampMixin):
     credential_ref: Mapped[str | None] = mapped_column(sa.String(200))
     # Expiry metadata is safe to persist; token material remains in the vault.
     credential_expires_at: Mapped[datetime | None] = mapped_column(DateTimeTz)
+    sync_not_before: Mapped[datetime | None] = mapped_column(DateTimeTz)
     # Provider-specific hints, e.g. {"org": "my-org"} for GitHub. Never secrets.
     settings: Mapped[dict[str, Any]] = mapped_column(sa.JSON, default=dict, nullable=False)
 

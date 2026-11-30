@@ -41,6 +41,20 @@ def test_rate_limit_respects_retry_after() -> None:
     assert delays == [5.0]
 
 
+def test_long_retry_after_fails_without_retrying_early() -> None:
+    delays = []
+    attempts = []
+
+    def limited():
+        attempts.append(1)
+        raise RateLimitError("limited", retry_after=60.0)
+
+    with pytest.raises(RateLimitError):
+        run_with_retry(limited, policy=RetryPolicy(max_attempts=2), sleep=delays.append)
+    assert attempts == [1]
+    assert delays == []
+
+
 def test_bounded_retries_never_tight_loop() -> None:
     attempts = []
 

@@ -53,3 +53,13 @@ def test_access_records_carry_evidence() -> None:
     assert grant.permission == "admin"
     assert grant.evidence["repo"] == "acme-test-org/api-service"
     assert grant.observed_at is not None
+
+
+def test_installation_metadata_is_reported_as_an_application() -> None:
+    snapshot = normalize_github_payload({
+        **PAYLOAD,
+        "installation": {"id": "42", "app_id": "7", "app_slug": "test-app"},
+    })
+    assert [(app.external_id, app.name) for app in snapshot.applications] == [
+        ("github-installation:42", "test-app")
+    ]

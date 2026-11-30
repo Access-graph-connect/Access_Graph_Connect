@@ -60,3 +60,8 @@ def test_membership_for_unknown_user_is_explicit_and_partial() -> None:
     assert snapshot.identities[0].display_name == "U-missing"
     assert len(snapshot.access_records) == 1
     assert any("not returned by users.list" in note for note in snapshot.coverage_notes)
+
+
+def test_installed_slack_app_is_reported_when_app_id_is_known() -> None:
+    snapshot = normalize_slack_payload({"workspace": {"id": "T1"}, "app_id": "A1"})
+    assert [app.external_id for app in snapshot.applications] == ["slack-app:A1"]

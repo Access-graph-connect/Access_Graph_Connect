@@ -14,6 +14,10 @@ class AuthError(ConnectorError):
     """401/403 from the provider: token missing, revoked, or forbidden."""
 
 
+class PermissionDeniedError(AuthError):
+    """A provider endpoint is forbidden for the current credential."""
+
+
 class RateLimitError(ConnectorError):
     def __init__(self, message: str, retry_after: float | None = None) -> None:
         super().__init__(message)

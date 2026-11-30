@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import uuid
 
 import pytest
 from fastapi.testclient import TestClient
@@ -97,3 +98,33 @@ def test_replay_processed_at_most_once() -> None:
             .where(WebhookInbox.delivery_id == "delivery-dup")
         )
         assert count == 1
+
+
+def test_github_event_dispatches_once_to_assigned_connection(monkeypatch) -> None:
+    from app.db.models import GitHubInstallationAssignment, ProviderConnection, Tenant
+    from app.db.session import session_scope
+    from app.enums import ConnectionStatus, Provider
+
+    tenant_id = uuid.uuid4()
+    installation_id = str(uuid.uuid4().int % 10**12)
+    with session_scope() as db:
+        db.add(Tenant(id=tenant_id, name=f"webhook-{tenant_id}"))
+        db.add(GitHubInstallationAssignment(installation_id=installation_id, tenant_id=tenant_id))
+        connection = ProviderConnection(
+            tenant_id=tenant_id, provider=Provider.GITHUB,
+            external_workspace_id=installation_id, status=ConnectionStatus.ACTIVE,
+        )
+        db.add(connection)
+        db.flush()
+        connection_id = str(connection.id)
+    submitted = []
+    monkeypatch.setattr(
+        "app.api.routes.webhooks.publish_sync",
+        lambda connection_id, trigger: submitted.append((connection_id, trigger.value)),
+    )
+    body = {"installation": {"id": int(installation_id)}}
+    raw = json.dumps(body).encode()
+    delivery = f"delivery-{uuid.uuid4()}"
+    assert _post(body, delivery, _signature(raw)).json()["status"] == "received"
+    assert _post(body, delivery, _signature(raw)).json()["status"] == "duplicate"
+    assert submitted == [(connection_id, "webhook")]

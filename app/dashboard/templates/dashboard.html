@@ -1,221 +1,118 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AccessGraph Connect</title>
-  <style>
-    :root {
-      --bg: #0f1419;
-      --card: #1a2230;
-      --card-border: #2a3547;
-      --text: #e6edf3;
-      --muted: #8b98ab;
-      --green: #3fb950;
-      --green-bg: rgba(63, 185, 80, 0.12);
-      --yellow: #d29922;
-      --yellow-bg: rgba(210, 153, 34, 0.12);
-      --red: #f85149;
-      --red-bg: rgba(248, 81, 73, 0.12);
-      --blue: #58a6ff;
-      --blue-bg: rgba(88, 166, 255, 0.12);
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-      padding: 24px;
-    }
-    .container { max-width: 1000px; margin: 0 auto; }
-
-    header { margin-bottom: 28px; }
-    header h1 { font-size: 24px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
-    header p { color: var(--muted); font-size: 14px; margin-top: 4px; }
-    .logo {
-      width: 32px; height: 32px; border-radius: 8px;
-      background: linear-gradient(135deg, var(--blue), #7c3aed);
-      display: inline-flex; align-items: center; justify-content: center;
-      font-weight: 700; font-size: 16px; color: white;
-    }
-
-    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 28px; }
-    .stat {
-      background: var(--card); border: 1px solid var(--card-border);
-      border-radius: 12px; padding: 20px;
-    }
-    .stat .num { font-size: 32px; font-weight: 700; }
-    .stat .label { color: var(--muted); font-size: 13px; margin-top: 2px; }
-
-    .section-title { font-size: 16px; font-weight: 600; margin: 24px 0 12px; }
-
-    .card {
-      background: var(--card); border: 1px solid var(--card-border);
-      border-radius: 12px; padding: 18px 20px; margin-bottom: 12px;
-    }
-    .conn { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-    .conn-left { display: flex; align-items: center; gap: 14px; }
-    .provider-icon {
-      width: 40px; height: 40px; border-radius: 10px;
-      background: var(--blue-bg); color: var(--blue);
-      display: flex; align-items: center; justify-content: center;
-      font-weight: 700; font-size: 15px; text-transform: capitalize;
-    }
-    .conn-name { font-weight: 600; font-size: 15px; text-transform: capitalize; }
-    .conn-sub { color: var(--muted); font-size: 13px; }
-
-    .badge {
-      font-size: 12px; font-weight: 600; padding: 4px 12px;
-      border-radius: 999px; white-space: nowrap;
-    }
-    .badge.ok { background: var(--green-bg); color: var(--green); }
-    .badge.warn { background: var(--yellow-bg); color: var(--yellow); }
-    .badge.err { background: var(--red-bg); color: var(--red); }
-    .badge.info { background: var(--blue-bg); color: var(--blue); }
-    .badge.simulated { background: rgba(188, 140, 255, 0.12); color: #bc8cff; }
-    .conn-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-
-    table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px;
-         text-transform: uppercase; letter-spacing: 0.4px; padding: 8px 12px; }
-    td { padding: 10px 12px; border-top: 1px solid var(--card-border); }
-    tr:hover td { background: rgba(255,255,255,0.02); }
-
-    .empty {
-      text-align: center; color: var(--muted); padding: 40px 20px;
-      background: var(--card); border: 1px dashed var(--card-border); border-radius: 12px;
-    }
-    .muted { color: var(--muted); }
-    .mono { font-family: ui-monospace, monospace; font-size: 13px; }
-    @media (max-width: 720px) {
-      body { padding: 16px; }
-      .stats { grid-template-columns: repeat(2, 1fr); }
-      .conn { align-items: flex-start; }
-    }
-  </style>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AccessGraph Connect</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--card:#152033;--line:#293952;--muted:#a3b2c7;--blue:#72b7ff;--green:#69dcaa;--yellow:#f4c76c;--red:#ff8f91}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eaf1fa;font:15px system-ui,sans-serif}
+.layout{display:grid;grid-template-columns:230px 1fr;min-height:100vh}aside{padding:24px 16px;border-right:1px solid var(--line);background:#101a2a}
+aside h1{font-size:17px;margin:0 0 25px}nav a{display:block;color:var(--muted);padding:10px 12px;border-radius:7px;text-decoration:none}
+nav a.active,nav a:hover{background:#243852;color:white}main{max-width:1450px;padding:32px;width:100%}
+header,.top,.actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h2{font-size:26px;margin:0}h3{margin:0 0 12px}.muted{color:var(--muted)}.small{font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:20px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:14px 0}
+.grid .card{margin:0}.number{font-size:30px;font-weight:700}.badge{display:inline-block;border:1px solid var(--line);border-radius:18px;padding:4px 9px;font-size:12px;color:var(--blue)}
+.ok{color:var(--green)}.warn{color:var(--yellow)}.err{color:var(--red)}button,.button{background:#214b75;color:white;border:1px solid #4779a8;border-radius:7px;padding:9px 13px;cursor:pointer;text-decoration:none}
+button:hover,.button:hover{background:#306697}input{background:#0b1220;color:white;border:1px solid var(--line);border-radius:6px;padding:9px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:12px}
+.scroll{overflow-x:auto}.message{padding:10px;color:var(--red)}a{color:var(--blue)}.hidden{display:none}select{background:#0b1220;color:white;border:1px solid var(--line);border-radius:6px;padding:9px}
+@media(max-width:750px){.layout{display:block}aside{border-right:0;border-bottom:1px solid var(--line)}nav{display:flex;overflow:auto}nav a{white-space:nowrap}main{padding:20px}}
+</style>
 </head>
-<body>
-  <div class="container">
-    <header>
-      <h1><span class="logo">A</span> AccessGraph Connect</h1>
-      <p>See who and what has access to your connected apps — all read-only.</p>
-    </header>
-
-    <!-- Summary cards -->
-    <div class="stats">
-      <div class="stat">
-        <div class="num">{{ stats.people }}</div>
-        <div class="label">People &amp; accounts found</div>
-      </div>
-      <div class="stat">
-        <div class="num">{{ stats.applications }}</div>
-        <div class="label">Connected applications</div>
-      </div>
-      <div class="stat">
-        <div class="num">{{ stats.resources }}</div>
-        <div class="label">Things being accessed<br/><span class="muted" style="font-size:12px">(repos, channels, pages)</span></div>
-      </div>
-      <div class="stat">
-        <div class="num">{{ stats.access_rules }}</div>
-        <div class="label">Access permissions seen</div>
-      </div>
-      {% if stats.stale > 0 %}
-      <div class="stat" style="border-color: var(--yellow);">
-        <div class="num" style="color: var(--yellow);">{{ stats.stale }}</div>
-        <div class="label">No longer found<br/><span class="muted" style="font-size:12px">(removed at the source)</span></div>
-      </div>
-      {% endif %}
-    </div>
-
-    <!-- Connected apps -->
-    <div class="section-title">Connected apps</div>
-    {% if connections %}
-      {% for c in connections %}
-      <div class="card conn">
-        <div class="conn-left">
-          <div class="provider-icon">{{ c.provider.value[0] }}</div>
-          <div>
-            <div class="conn-name">{{ c.provider.value }}</div>
-            <div class="conn-sub">
-              {% set run = latest_runs.get(c.id | string) %}
-              {% if run and run.finished_at %}
-                Last checked {{ run.finished_at | time_ago }}
-              {% elif run %}
-                Last checked {{ run.started_at | time_ago }}
-              {% else %}
-                Never checked yet
-              {% endif %}
-            </div>
-          </div>
-        </div>
-        <div class="conn-badges">
-          {% set data_source = data_sources.get(c.id | string, 'No inventory yet') %}
-          {% if data_source == 'Simulated data' %}
-            <span class="badge simulated">● {{ data_source }}</span>
-          {% else %}
-            <span class="badge info">● {{ data_source }}</span>
-          {% endif %}
-          {% if c.status.value == 'active' %}
-            <span class="badge ok">● Healthy</span>
-          {% elif c.status.value == 'degraded' %}
-            <span class="badge warn">● Degraded</span>
-          {% elif c.status.value == 'reconnect_required' %}
-            <span class="badge err">● Needs reconnect</span>
-          {% else %}
-            <span class="badge info">● {{ c.status.value }}</span>
-          {% endif %}
-        </div>
-      </div>
-      {% endfor %}
-    {% else %}
-      <div class="empty">No apps connected yet.</div>
-    {% endif %}
-
-    <!-- Recent activity -->
-    <div class="section-title">Recent checks</div>
-    {% if recent_runs %}
-    <div class="card" style="padding: 4px 0;">
-      <table>
-        <thead>
-          <tr><th>App</th><th>What happened</th><th>When</th><th>Result</th></tr>
-        </thead>
-        <tbody>
-          {% for run in recent_runs %}
-          <tr>
-            <td style="text-transform: capitalize;">{{ run.provider.value }}</td>
-            <td class="muted">
-              {% set total = run.counts.get('identities_created',0) + run.counts.get('identities_updated',0) + run.counts.get('applications_created',0) + run.counts.get('applications_updated',0) + run.counts.get('resources_created',0) + run.counts.get('resources_updated',0) + run.counts.get('access_records_created',0) + run.counts.get('access_records_updated',0) %}
-              {% if total > 0 %}
-                Processed {{ total }} item{{ 's' if total != 1 }}
-              {% else %}
-                No inventory changes
-              {% endif %}
-            </td>
-            <td class="muted">{{ run.started_at | time_ago }}</td>
-            <td>
-              {% if run.status.value == 'succeeded' %}
-                <span class="badge ok">OK</span>
-              {% elif run.status.value == 'partial' %}
-                <span class="badge warn">Partial</span>
-              {% elif run.status.value == 'failed' %}
-                <span class="badge err">Failed</span>
-              {% else %}
-                <span class="badge info">{{ run.status.value }}</span>
-              {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-      <div class="empty">No checks have run yet.</div>
-    {% endif %}
-
-    <p class="muted" style="margin-top: 24px; font-size: 12px; text-align: center;">
-      Read-only · We never change anything in your apps · Tenant <span class="mono">{{ tenant_id }}</span>
-    </p>
-  </div>
-</body>
-</html>
+<body><div class="layout">
+<aside><h1>AccessGraph Connect</h1><p class="muted small">{{ tenant_name }}</p>
+<nav>
+{% for key,label in [('overview','Overview'),('integrations','Integrations'),('identities','Identities'),('applications','Applications'),('resources','Resources'),('permissions','Access permissions'),('sync','Sync history'),('health','Connection health'),('settings','Settings')] %}
+<a class="{{ 'active' if section == key else '' }}" href="/dashboard?section={{ key }}&amp;mode={{ mode }}">{{ label }}</a>
+{% endfor %}
+</nav></aside>
+<main>
+<header><div><h2>{{ section | replace('_',' ') | title }}</h2><p class="muted">{{ tenant_name }} · {{ 'Simulated fixture' if mode == 'simulated' else 'Live provider inventory' }}</p></div>
+<div class="actions"><a class="button" href="/dashboard?section={{ section }}&amp;mode={{ 'live' if mode == 'simulated' else 'simulated' }}">{{ 'Live data' if mode == 'simulated' else 'Simulated data' }}</a>
+<button type="button" onclick="window.location.reload()">Refresh</button>
+<a class="button" href="/organizations">Switch organization</a>
+<form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Sign out</button></form></div></header>
+<div id="message" class="message" role="alert"></div>
+{% if mode == 'simulated' %}<div class="card warn">Simulated Notion fixture only. This is not live provider data.</div>{% endif %}
+{% if section in ['overview','integrations','health'] %}
+{% if section == 'overview' %}
+<div class="grid">
+{% for label,value in [('People and accounts',stats.people),('Applications',stats.applications),('Resources',stats.resources),('Access permissions',stats.access_rules),('Stale records',stats.stale)] %}
+<div class="card"><div class="number">{{ value }}</div><div class="muted">{{ label }}</div></div>{% endfor %}
+</div>{% endif %}
+<div class="top"><h3>Integrations</h3></div>
+{% if not connections %}<div class="card muted">{% if mode == 'live' and is_demo %}The demo tenant cannot connect live providers. Sign in with a provisioned account to use live integrations.{% elif mode == 'live' %}No live apps connected yet. Connect GitHub or Slack to start discovery.{% else %}No simulated connection exists.{% endif %}</div>{% endif %}
+{% if mode == 'live' and not is_demo %}
+{% for source in ['github','slack'] %}{% if source not in connected_providers %}
+{% set label = 'GitHub' if source == 'github' else 'Slack' %}
+<div class="card"><div class="top"><div><h3>{{ label }}</h3><span class="badge">Disconnected</span></div>
+<button type="button" onclick="connectProvider('{{ source }}')">Connect {{ label }}</button></div>
+<p class="muted small">Never synced · Users 0 · Bots 0 · Apps 0 · Resources 0</p></div>
+{% endif %}{% endfor %}{% endif %}
+{% for c in connections %}
+{% set run = latest_runs.get(c.id | string) %}{% set counts = connection_counts.get(c.id | string,{}) %}
+{% set success = last_success.get(c.id | string) %}
+<div class="card"><div class="top"><div><h3>{{ c.provider.value | capitalize }}{% if c.settings.get('workspace_name') %} · {{ c.settings.get('workspace_name') }}{% elif c.settings.get('org') %} · {{ c.settings.get('org') }}{% endif %}</h3>
+<span class="badge {{ 'err' if c.status.value == 'reconnect_required' else 'warn' if c.status.value == 'degraded' else 'ok' }}">{% if c.status.value == 'active' %}Connected · {{ 'Healthy' if run else 'Not checked' }}{% elif c.status.value == 'degraded' %}Connected · Degraded{% elif c.status.value == 'reconnect_required' %}Reconnect required{% else %}Disconnected{% endif %}</span>
+<span class="badge">{{ data_sources.get(c.id | string) }}</span>
+{% if run %}<span class="badge {{ 'err' if run.status.value == 'failed' else 'warn' if run.status.value == 'partial' else '' }}">{{ run.status.value }} · {{ run.started_at | time_ago }}</span>{% else %}<span class="badge">Not synced</span>{% endif %}</div>
+{% if mode == 'live' and not is_demo %}<div class="actions"><button type="button" onclick="connectProvider('{{ c.provider.value }}')">Reconnect</button><button type="button" onclick="syncConnection('{{ c.id }}')">Sync now</button></div>{% endif %}</div>
+<p class="muted small">Users {{ counts.get('users',0) }} · Bots and service accounts {{ counts.get('bots',0) }} · Accounts total {{ counts.get('identities',0) }} · Apps {{ counts.get('applications',0) }} · Resources {{ counts.get('resources',0) }} · Permissions {{ counts.get('permissions',0) }}</p>
+<p class="muted small">Freshness: {{ freshness.get(c.id | string) }} · Last complete sync: {{ (success.finished_at | time_ago) if success else 'never' }}</p>
+{% if run and run.error_code %}<p class="err small">Last error: {{ run.error_code }}{% if run.error_detail %} · {{ run.error_detail }}{% endif %}</p>{% endif %}
+</div>{% endfor %}
+<p class="muted small">Visibility depends on provider permissions. Slack private channels must be visible to the app; GitHub access origin may be unknown. Partial data is not reconciled away.</p>
+{% endif %}
+{% if section in ['identities','applications','resources','permissions'] %}
+<form class="actions" method="get" action="/dashboard">
+<input type="hidden" name="section" value="{{ section }}"><input type="hidden" name="mode" value="{{ mode }}">
+<input name="q" value="{{ q }}" placeholder="Search" aria-label="Search">
+<select name="provider" aria-label="Provider filter">{% for value,label in [('all','All providers'),('github','GitHub'),('slack','Slack'),('notion','Notion')] %}<option value="{{ value }}" {{ 'selected' if provider == value else '' }}>{{ label }}</option>{% endfor %}</select>
+<button>Apply</button></form>
+<div class="card scroll"><table><thead><tr>
+{% if section == 'identities' %}<th>Name</th><th>Kind</th><th>Provider</th>
+{% elif section == 'applications' %}<th>Application</th><th>Type</th><th>Provider</th>
+{% elif section == 'resources' %}<th>Resource</th><th>Type</th><th>Provider</th>
+{% else %}<th>Subject</th><th>Resource</th><th>Permission</th><th>Origin</th><th>Provider</th>{% endif %}<th>Observed</th></tr></thead><tbody>
+{% for item in records %}<tr>
+{% if section == 'identities' %}<td>{{ item.display_name }}</td><td>{{ item.kind.value }}</td><td>{{ item.provider.value }}</td>
+{% elif section == 'applications' %}<td>{{ item.name }}</td><td>{{ item.app_type or 'unknown' }}</td><td>{{ item.provider.value }}</td>
+{% elif section == 'resources' %}<td>{{ item.name }}</td><td>{{ item.resource_type.value }}</td><td>{{ item.provider.value }}</td>
+{% else %}<td>{{ item.subject_external_id }}</td><td>{{ item.resource_external_id or item.app_external_id }}</td><td>{{ item.permission }}</td><td>{{ item.origin.value }}</td><td>{{ item.provider.value }}</td>{% endif %}
+<td>{{ item.observed_at | time_ago }}</td></tr>{% else %}<tr><td colspan="6">No matching records.</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="actions">{% if page > 1 %}<a href="/dashboard?section={{ section }}&amp;mode={{ mode }}&amp;provider={{ provider }}&amp;q={{ q | urlencode }}&amp;page={{ page - 1 }}">Previous</a>{% endif %}<span>Page {{ page }}</span>{% if has_next %}<a href="/dashboard?section={{ section }}&amp;mode={{ mode }}&amp;provider={{ provider }}&amp;q={{ q | urlencode }}&amp;page={{ page + 1 }}">Next</a>{% endif %}</div>
+{% endif %}
+{% if section in ['overview','sync','health'] %}
+<h3>Recent synchronization activity</h3><div class="card scroll"><table><thead><tr><th>Provider</th><th>Status</th><th>Started</th><th>Error</th></tr></thead><tbody>
+{% for run in recent_runs %}<tr><td>{{ run.provider.value }}</td><td>{{ run.status.value }}</td><td>{{ run.started_at | time_ago }}</td><td>{{ run.error_code or '—' }}{% if run.error_detail %}: {{ run.error_detail }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="4">No syncs have run yet.</td></tr>{% endfor %}</tbody></table></div>
+{% endif %}
+{% if section == 'settings' %}<div class="card"><a href="/organizations">Select an authorized organization</a><p class="muted">An administrator manages accounts and memberships.</p></div>{% endif %}
+</main></div>
+<script>
+const csrfToken = {{ csrf_token | tojson }};
+async function post(path) {
+  const response = await fetch(path, {method: 'POST', headers: {'X-CSRF-Token': csrfToken}});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || 'Request failed');
+  return data;
+}
+async function connectProvider(provider) {
+  try { const data = await post('/connections/' + provider + '/start'); window.location.assign(data.install_url || data.authorize_url); }
+  catch (error) { document.getElementById('message').textContent = error.message; }
+}
+async function syncConnection(id) {
+  document.getElementById('message').textContent = 'Queueing synchronization.';
+  try { await post('/sync/' + id + '/enqueue'); document.getElementById('message').textContent = 'Synchronization queued. This page refreshes automatically.'; }
+  catch (error) { document.getElementById('message').textContent = error.message; }
+}
+{% if section in ['overview','integrations','health','sync'] %}
+setInterval(() => {
+  if (!document.hidden && document.activeElement.tagName !== 'INPUT') window.location.reload();
+}, 30000);
+{% endif %}
+</script>
+</body></html>

@@ -1,5 +1,6 @@
 import json
 import uuid
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import select
@@ -190,3 +191,66 @@ def test_rerun_does_not_duplicate(monkeypatch) -> None:
             db.scalars(select(Identity).where(Identity.connection_id == conn_id)).all()
         )
         assert count == 4
+
+
+def test_scheduler_enqueues_only_enabled_live_connections(monkeypatch) -> None:
+    from app.sync import tasks
+
+    tenant_id = uuid.uuid4()
+    with session_scope() as db:
+        db.add(Tenant(id=tenant_id, name=f"scheduler-{tenant_id.hex}"))
+        connections = [
+            ProviderConnection(
+                tenant_id=tenant_id, provider=provider,
+                external_workspace_id=f"workspace-{index}", status=status,
+            )
+            for index, (provider, status) in enumerate(
+                [
+                    (Provider.GITHUB, ConnectionStatus.ACTIVE),
+                    (Provider.SLACK, ConnectionStatus.DEGRADED),
+                    (Provider.SLACK, ConnectionStatus.RECONNECT_REQUIRED),
+                    (Provider.GITHUB, ConnectionStatus.DISABLED),
+                    (Provider.NOTION, ConnectionStatus.ACTIVE),
+                    (Provider.GITHUB, ConnectionStatus.DEGRADED),
+                ]
+            )
+        ]
+        connections[-1].sync_not_before = datetime.now(UTC) + timedelta(hours=1)
+        db.add_all(connections)
+        db.flush()
+        ids = [str(connection.id) for connection in connections]
+
+    submitted = []
+    monkeypatch.setattr(
+        tasks.run_connection_sync, "delay",
+        lambda connection_id, trigger: submitted.append((connection_id, trigger)),
+    )
+    tasks.schedule_connections()
+    submitted_ids = {connection_id for connection_id, trigger in submitted}
+    assert set(ids[:2]) <= submitted_ids
+    assert not set(ids[2:]) & submitted_ids
+    assert all(trigger == "schedule" for _, trigger in submitted)
+
+
+def test_rate_limit_defers_future_syncs(monkeypatch) -> None:
+    import pytest
+
+    from app.connectors.errors import RateLimitError
+    from app.sync import service
+
+    _, connection_id = _seed_connection()
+
+    def limited(conn, db):
+        raise RateLimitError("provider rate limited", retry_after=600)
+
+    monkeypatch.setattr(service, "_build_connector", limited)
+    with session_scope() as db:
+        connection = db.get(ProviderConnection, connection_id)
+        run = run_sync(db, connection, retry_policy=RetryPolicy(max_attempts=1))
+        assert run.error_code == "rate_limit"
+        assert connection.sync_not_before is not None
+
+    with session_scope() as db:
+        connection = db.get(ProviderConnection, connection_id)
+        with pytest.raises(service.SyncDeferred):
+            run_sync(db, connection)

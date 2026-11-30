@@ -20,7 +20,7 @@ from app.config import get_settings
 from app.connectors.base import ConnectionContext
 from app.connectors.errors import AuthError, ConnectorError, RateLimitError
 from app.connectors.fixture import FixtureConnector
-from app.connectors.github import GitHubConnector
+from app.connectors.github import GitHubConnector, _retry_after
 from app.connectors.slack import SlackConnector
 from app.db.models import ProviderConnection, SyncCursor, SyncRun
 from app.enums import ConnectionStatus, Provider, SyncStatus, SyncTrigger
@@ -40,12 +40,19 @@ class SyncError(RuntimeError):
     pass
 
 
+class SyncAlreadyRunning(SyncError):
+    pass
+
+
+class SyncDeferred(SyncError):
+    pass
+
+
+class SyncNotRunnable(SyncError):
+    pass
+
+
 _GITHUB_TOKEN_RENEWAL_WINDOW = timedelta(minutes=5)
-
-
-def _retry_after_seconds(response: httpx.Response) -> float | None:
-    value = response.headers.get("retry-after")
-    return float(value) if value and value.isdigit() else None
 
 
 def _github_connector(connection: ProviderConnection, db: Session) -> GitHubConnector:
@@ -74,7 +81,7 @@ def _github_connector(connection: ProviderConnection, db: Session) -> GitHubConn
             ):
                 raise RateLimitError(
                     "GitHub token renewal was rate limited",
-                    retry_after=_retry_after_seconds(exc.response),
+                    retry_after=_retry_after(exc.response),
                 ) from exc
             if exc.response.status_code in (401, 403):
                 raise AuthError(
@@ -83,7 +90,7 @@ def _github_connector(connection: ProviderConnection, db: Session) -> GitHubConn
             if exc.response.status_code == 429:
                 raise RateLimitError(
                     "GitHub token renewal was rate limited",
-                    retry_after=_retry_after_seconds(exc.response),
+                    retry_after=_retry_after(exc.response),
                 ) from exc
             raise ConnectorError("GitHub installation token renewal failed") from exc
         except (httpx.HTTPError, PyJWTError, TypeError, ValueError) as exc:
@@ -134,6 +141,24 @@ def run_sync(
     trigger: SyncTrigger = SyncTrigger.MANUAL,
     retry_policy: RetryPolicy | None = None,
 ) -> SyncRun:
+    # PostgreSQL keeps this row lock until the sync transaction commits.
+    locked = db.scalar(
+        select(ProviderConnection)
+        .where(ProviderConnection.id == connection.id)
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    )
+    if locked is None:
+        raise SyncAlreadyRunning("connection is already being synchronized")
+    connection = locked
+    if connection.status in (ConnectionStatus.DISABLED, ConnectionStatus.RECONNECT_REQUIRED):
+        raise SyncNotRunnable("connection must be enabled or reconnected")
+    not_before = connection.sync_not_before
+    if not_before is not None:
+        if not_before.tzinfo is None:
+            not_before = not_before.replace(tzinfo=UTC)
+        if not_before > datetime.now(UTC):
+            raise SyncDeferred("provider rate-limit retry time has not elapsed")
     run = SyncRun(
         tenant_id=connection.tenant_id,
         connection_id=connection.id,
@@ -148,11 +173,14 @@ def run_sync(
 
     try:
         connector = _build_connector(connection, db)
+        connector_settings = dict(connection.settings or {})
+        if connection.provider is Provider.GITHUB:
+            connector_settings["installation_id"] = connection.external_workspace_id
         context = ConnectionContext(
             tenant_id=connection.tenant_id,
             connection_id=connection.id,
             credential_ref=connection.credential_ref,
-            settings=connection.settings or {},
+            settings=connector_settings,
         )
 
         # Bounded retry around the fetch; auth errors surface immediately.
@@ -160,6 +188,11 @@ def run_sync(
             lambda: connector.fetch_snapshot(context), policy=retry_policy
         )
         snapshot: NormalizedSnapshot = connector.normalize(payload)
+        connection.sync_not_before = None
+        if connection.provider is Provider.GITHUB and snapshot.workspace_external_id:
+            connection.settings = {
+                **(connection.settings or {}), "org": snapshot.workspace_external_id
+            }
 
         counts = upsert_snapshot(db, connection.tenant_id, connection.id, snapshot)
 
@@ -196,6 +229,9 @@ def run_sync(
         run.error_code = "rate_limit"
         run.error_detail = str(exc)[:1000]
         connection.status = ConnectionStatus.DEGRADED
+        connection.sync_not_before = datetime.now(UTC) + timedelta(
+            seconds=max(1.0, exc.retry_after if exc.retry_after is not None else 60.0)
+        )
     except ConnectorError as exc:
         run.status = SyncStatus.FAILED
         run.error_code = "connector"

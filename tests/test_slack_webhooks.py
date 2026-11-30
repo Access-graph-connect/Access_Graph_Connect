@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import time
+import uuid
 
 import pytest
 from fastapi.testclient import TestClient
@@ -91,3 +92,36 @@ def test_invalid_or_expired_slack_signature_rejected() -> None:
         },
     )
     assert response.status_code == 401
+
+
+def test_slack_event_dispatches_and_retries_queue_failure(monkeypatch) -> None:
+    from app.db.models import ProviderConnection, Tenant
+    from app.enums import ConnectionStatus
+    from app.sync.dispatch import SyncQueueError
+
+    tenant_id = uuid.uuid4()
+    workspace = f"T-{uuid.uuid4().hex}"
+    with session_scope() as db:
+        db.add(Tenant(id=tenant_id, name=f"slack-webhook-{tenant_id}"))
+        connection = ProviderConnection(
+            tenant_id=tenant_id, provider=Provider.SLACK,
+            external_workspace_id=workspace, status=ConnectionStatus.ACTIVE,
+        )
+        db.add(connection)
+        db.flush()
+        connection_id = str(connection.id)
+    payload = {"type": "event_callback", "event_id": f"Ev-{uuid.uuid4().hex}", "team_id": workspace}
+
+    def unavailable(*_args):
+        raise SyncQueueError("queue unavailable")
+
+    monkeypatch.setattr("app.api.routes.webhooks.publish_sync", unavailable)
+    assert _post(payload).status_code == 503
+    submitted = []
+    monkeypatch.setattr(
+        "app.api.routes.webhooks.publish_sync",
+        lambda connection_id, trigger: submitted.append((connection_id, trigger.value)),
+    )
+    assert _post(payload).json()["status"] == "received"
+    assert _post(payload).json()["status"] == "duplicate"
+    assert submitted == [(connection_id, "webhook")]

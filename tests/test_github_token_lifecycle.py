@@ -4,16 +4,18 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 from cryptography.fernet import Fernet
+from starlette.requests import Request
 
-from app.api.routes.github import github_callback
+from app.api.routes.github import github_user_callback
 from app.config import get_settings
 from app.connectors.errors import AuthError
-from app.db.models import ProviderConnection, Tenant
+from app.db.models import ProviderConnection, Tenant, TenantMembership, UserAccount
 from app.db.session import session_scope
 from app.enums import ConnectionStatus, Provider
 from app.security.credentials import CredentialError, retrieve_token, store_token
 from app.security.github_app import parse_token_expiry
-from app.security.oauth_state import sign_state
+from app.security.accounts import new_session
+from app.security.oauth_attempts import create_attempt
 from app.sync import service
 
 
@@ -141,18 +143,41 @@ def test_github_callback_persists_token_expiry(monkeypatch) -> None:
             "permissions": {"metadata": "read"},
         },
     )
+    queued = []
+    monkeypatch.setattr(
+        "app.sync.dispatch.run_connection_sync.delay",
+        lambda connection_id, trigger: queued.append((connection_id, trigger)),
+    )
+    monkeypatch.setattr("app.api.routes.github.exchange_user_code", lambda *_args: "test-user-token")
+    monkeypatch.setattr("app.api.routes.github.verify_installation_owner", lambda *_args: "test-org")
     try:
         with session_scope() as db:
-            connection = github_callback(
-                state=sign_state(tenant_id, purpose="github"),
-                installation_id=12345,
-                setup_action="install",
+            db.add(Tenant(id=tenant_id, name=f"github-callback-{tenant_id}"))
+            user = UserAccount(username=f"github-user-{tenant_id}", password_hash="unused")
+            db.add(user)
+            db.flush()
+            db.add(TenantMembership(user_id=user.id, tenant_id=tenant_id))
+            db.flush()
+            _, session = new_session(db, user)
+            state = create_attempt(
+                db, session, tenant_id, "github-user",
+                installation_id="12345", pkce_verifier="test-verifier",
+            )
+            connection = github_user_callback(
+                request=Request(
+                    {"type": "http", "method": "GET", "path": "/", "headers": []}
+                ),
+                state=state,
+                code="test-code",
+                error=None,
                 db=db,
+                session=session,
             )
             assert connection.credential_expires_at == expiry
             assert retrieve_token(db, connection.credential_ref) == (
                 "callback-installation-token"
             )
+            assert queued == [(str(connection.id), "schedule")]
     finally:
         get_settings.cache_clear()
 

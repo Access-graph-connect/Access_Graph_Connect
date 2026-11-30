@@ -1,14 +1,8 @@
-"""Webhook receiver: verify signature, dedupe, record in the inbox.
-
-- Signature is verified against the raw body before anything is stored.
-- (provider, delivery_id) is unique, so a replayed delivery is recorded as
-  a duplicate and processed at most once.
-- Actual ingestion/enqueueing into the sync engine arrives with Phase 3/4;
-  for now valid deliveries are marked received and acknowledged.
-"""
+"""Verify, deduplicate and dispatch provider webhook events."""
 
 import hashlib
 import json
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
@@ -17,12 +11,47 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.config import get_settings
-from app.db.models import ProviderConnection, WebhookInbox
-from app.enums import Provider, WebhookStatus
+from app.db.models import GitHubInstallationAssignment, ProviderConnection, WebhookInbox
+from app.enums import ConnectionStatus, Provider, SyncTrigger, WebhookStatus
 from app.security.slack_webhook import verify_slack_signature
 from app.security.webhook_verify import verify_github_signature
+from app.sync.dispatch import SyncQueueError, publish_sync
 
 router = APIRouter(tags=["webhooks"])
+
+
+def _record_and_dispatch(
+    db: Session, inbox: WebhookInbox, connection_ids: list[str]
+) -> str:
+    provider, delivery_id, payload_hash = inbox.provider, inbox.delivery_id, inbox.payload_hash
+    db.add(inbox)
+    try:
+        db.flush()
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+
+    existing = db.scalar(
+        select(WebhookInbox).where(
+            WebhookInbox.provider == provider,
+            WebhookInbox.delivery_id == delivery_id,
+        ).with_for_update()
+    )
+    if existing is None:
+        raise HTTPException(status_code=500, detail="webhook inbox could not be recorded")
+    if existing.payload_hash != payload_hash:
+        raise HTTPException(status_code=409, detail="webhook delivery payload changed")
+    if existing.status == WebhookStatus.PROCESSED:
+        return WebhookStatus.DUPLICATE.value
+    try:
+        for connection_id in connection_ids:
+            publish_sync(connection_id, SyncTrigger.WEBHOOK)
+    except SyncQueueError as exc:
+        raise HTTPException(status_code=503, detail="webhook sync could not be queued") from exc
+    existing.status = WebhookStatus.PROCESSED
+    existing.processed_at = datetime.now(UTC)
+    db.flush()
+    return WebhookStatus.RECEIVED.value
 
 
 @router.post("/webhooks/github")
@@ -36,7 +65,7 @@ async def github_webhook(
     body = await request.body()
     settings = get_settings()
 
-    if not x_github_delivery:
+    if not x_github_delivery or len(x_github_delivery) > 200:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="missing X-GitHub-Delivery header",
@@ -51,23 +80,38 @@ async def github_webhook(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid signature"
         )
 
+    try:
+        payload = json.loads(body)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=400, detail="invalid JSON body") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="invalid event payload")
+    installation = payload.get("installation")
+    installation_id = installation.get("id") if isinstance(installation, dict) else None
+    connections = []
+    if isinstance(installation_id, int) and not isinstance(installation_id, bool):
+        assignment = db.get(GitHubInstallationAssignment, str(installation_id))
+        if assignment is not None:
+            connections = db.scalars(
+                select(ProviderConnection).where(
+                    ProviderConnection.tenant_id == assignment.tenant_id,
+                    ProviderConnection.provider == Provider.GITHUB,
+                    ProviderConnection.external_workspace_id == str(installation_id),
+                    ProviderConnection.status.in_((ConnectionStatus.ACTIVE, ConnectionStatus.DEGRADED)),
+                )
+            ).all()
+    connection = connections[0] if len(connections) == 1 else None
     inbox = WebhookInbox(
+        tenant_id=connection.tenant_id if connection else None,
+        connection_id=connection.id if connection else None,
         provider=Provider.GITHUB,
         delivery_id=x_github_delivery,
         signature_valid=True,
         payload_hash=hashlib.sha256(body).hexdigest(),
         status=WebhookStatus.RECEIVED,
     )
-    db.add(inbox)
-    try:
-        db.flush()
-    except IntegrityError:
-        db.rollback()
-        # Delivery id already recorded -> replay; processed at most once.
-        return {"status": WebhookStatus.DUPLICATE.value}
-
-    # Phase 3/4: enqueue ingestion into the sync engine here.
-    return {"status": WebhookStatus.RECEIVED.value, "event": x_github_event or ""}
+    result = _record_and_dispatch(db, inbox, [str(c.id) for c in connections])
+    return {"status": result, "event": x_github_event or ""}
 
 
 @router.post("/webhooks/slack")
@@ -119,19 +163,18 @@ async def slack_webhook(
             status_code=status.HTTP_400_BAD_REQUEST, detail="missing Slack event id"
         )
 
-    connection = None
+    connections = []
     team_id = payload.get("team_id")
     if isinstance(team_id, str):
-        matching_connections = db.scalars(
+        connections = db.scalars(
             select(ProviderConnection)
             .where(
                 ProviderConnection.provider == Provider.SLACK,
                 ProviderConnection.external_workspace_id == team_id,
+                ProviderConnection.status.in_((ConnectionStatus.ACTIVE, ConnectionStatus.DEGRADED)),
             )
-            .limit(2)
         ).all()
-        if len(matching_connections) == 1:
-            connection = matching_connections[0]
+    connection = connections[0] if len(connections) == 1 else None
     inbox = WebhookInbox(
         tenant_id=connection.tenant_id if connection else None,
         connection_id=connection.id if connection else None,
@@ -141,11 +184,5 @@ async def slack_webhook(
         payload_hash=hashlib.sha256(body).hexdigest(),
         status=WebhookStatus.RECEIVED,
     )
-    db.add(inbox)
-    try:
-        db.flush()
-    except IntegrityError:
-        db.rollback()
-        return {"status": WebhookStatus.DUPLICATE.value}
-
-    return {"status": WebhookStatus.RECEIVED.value}
+    result = _record_and_dispatch(db, inbox, [str(c.id) for c in connections])
+    return {"status": result}

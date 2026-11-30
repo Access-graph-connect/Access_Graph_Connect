@@ -55,9 +55,19 @@ def provision_demo(
         if tenant_id is None:
             tenant = db.scalar(select(Tenant).where(Tenant.name == _DEMO_TENANT_NAME))
             if tenant is None:
-                tenant = Tenant(name=_DEMO_TENANT_NAME)
+                tenant = Tenant(name=_DEMO_TENANT_NAME, is_demo=True)
                 db.add(tenant)
                 db.flush()
+            else:
+                live_connection = db.scalar(
+                    select(ProviderConnection.id).where(
+                        ProviderConnection.tenant_id == tenant.id,
+                        ProviderConnection.provider != Provider.NOTION,
+                    ).limit(1)
+                )
+                if live_connection is not None:
+                    raise ValueError("the demo tenant contains live integrations")
+                tenant.is_demo = True
         else:
             tenant = db.get(Tenant, tenant_id)
             if tenant is None:
@@ -89,7 +99,7 @@ def main() -> None:
     print(f"Tenant ID: {tenant_id}")
     print(f"Connection ID: {connection_id}")
     print(f"Sync status: {sync_status}")
-    print(f"Dashboard: http://127.0.0.1:8000/dashboard?tenant_id={tenant_id}")
+    print("Dashboard: http://127.0.0.1:8000/dashboard?mode=simulated")
 
 
 if __name__ == "__main__":

@@ -55,7 +55,9 @@ def run_with_retry(
                 if exc.retry_after is not None
                 else _backoff(policy, attempt)
             )
-            sleep(min(delay, policy.max_delay_seconds))
+            if delay > policy.max_delay_seconds:
+                raise
+            sleep(delay)
         except Exception as exc:  # transient network/provider errors
             last_exc = exc
             if attempt == policy.max_attempts - 1:

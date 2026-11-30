@@ -22,6 +22,7 @@ from app.enums import (
 )
 from app.normalization.models import (
     NormalizedAccessRecord,
+    NormalizedApplication,
     NormalizedIdentity,
     NormalizedResource,
     NormalizedSnapshot,
@@ -71,6 +72,17 @@ def normalize_github_payload(payload: Mapping[str, Any]) -> NormalizedSnapshot:
     resources: list[NormalizedResource] = []
     access_records: list[NormalizedAccessRecord] = []
     collaborators = payload.get("collaborators") or {}
+    installation = payload.get("installation") or {}
+    applications = []
+    if installation.get("id") and installation.get("app_id"):
+        applications.append(NormalizedApplication(
+            external_id=f"github-installation:{installation['id']}",
+            name=str(installation.get("app_slug") or f"GitHub App {installation['app_id']}"),
+            app_type="github_app_installation",
+            source=_SOURCE,
+            observed_at=datetime.now(timezone.utc),
+            raw=dict(installation),
+        ))
 
     for repo in payload.get("repositories", []):
         repo_id = str(repo["id"])
@@ -119,7 +131,7 @@ def normalize_github_payload(payload: Mapping[str, Any]) -> NormalizedSnapshot:
         workspace_external_id=org.get("login"),
         source=_SOURCE,
         identities=list(identities.values()),
-        applications=[],
+        applications=applications,
         resources=resources,
         access_records=access_records,
         coverage_notes=coverage_notes,

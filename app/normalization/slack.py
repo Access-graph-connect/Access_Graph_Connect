@@ -12,6 +12,7 @@ from app.enums import (
 )
 from app.normalization.models import (
     NormalizedAccessRecord,
+    NormalizedApplication,
     NormalizedIdentity,
     NormalizedResource,
     NormalizedSnapshot,
@@ -58,6 +59,15 @@ def normalize_slack_payload(payload: Mapping[str, Any]) -> NormalizedSnapshot:
 
     resources: list[NormalizedResource] = []
     access_records: list[NormalizedAccessRecord] = []
+    applications = []
+    if payload.get("app_id"):
+        applications.append(NormalizedApplication(
+            external_id=f"slack-app:{payload['app_id']}",
+            name=f"Slack app {payload['app_id']}",
+            app_type="slack_app_installation",
+            source=RecordSource.API,
+            observed_at=observed_at,
+        ))
     for channel in payload.get("channels", []):
         channel_id = str(channel["id"])
         resources.append(
@@ -108,6 +118,7 @@ def normalize_slack_payload(payload: Mapping[str, Any]) -> NormalizedSnapshot:
         ),
         source=RecordSource.API,
         identities=list(identities.values()),
+        applications=applications,
         resources=resources,
         access_records=access_records,
         coverage_notes=coverage_notes,

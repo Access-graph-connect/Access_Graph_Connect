@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from app.connectors.errors import AuthError, ConnectorError, RateLimitError
+from app.connectors.errors import AuthError, ConnectorError, ProviderDataError, RateLimitError
 from app.connectors.slack import SlackAPIError, SlackClient
 
 
@@ -62,3 +62,14 @@ def test_http_server_error_is_classified_as_connector_error() -> None:
     with SlackClient("xoxb-test-token", transport=httpx.MockTransport(handler)) as client:
         with pytest.raises(ConnectorError, match="Slack API returned HTTP 503"):
             client.call("users.list")
+
+
+def test_pagination_rejects_repeated_cursor() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={
+            "ok": True, "members": [], "response_metadata": {"next_cursor": "same"},
+        })
+
+    with SlackClient("test-token", transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(ProviderDataError, match="repeated"):
+            list(client.paginate("users.list", "members"))

@@ -26,6 +26,7 @@ services:
     command: alembic upgrade head
     environment:
       DATABASE_URL: postgresql+psycopg://accessgraph:accessgraph@db:5432/accessgraph
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
     depends_on:
       db:
         condition: service_healthy
@@ -36,13 +37,19 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       ENVIRONMENT: demo
+      ENABLE_DEMO_LOGIN: ${ENABLE_DEMO_LOGIN:-true}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       DATABASE_URL: postgresql+psycopg://accessgraph:accessgraph@db:5432/accessgraph
       REDIS_URL: redis://redis:6379/0
+      SYNC_INTERVAL_SECONDS: ${SYNC_INTERVAL_SECONDS:-300}
       SECRET_KEY: ${SECRET_KEY:-local-demo-only}
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
       GITHUB_APP_ID: ${GITHUB_APP_ID:-}
       GITHUB_APP_SLUG: ${GITHUB_APP_SLUG:-}
       GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GITHUB_USER_REDIRECT_URI: ${GITHUB_USER_REDIRECT_URI:-}
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
       GITHUB_API_BASE: ${GITHUB_API_BASE:-https://api.github.com}
       GITHUB_WEB_BASE: ${GITHUB_WEB_BASE:-https://github.com}
@@ -64,6 +71,7 @@ services:
       ENVIRONMENT: demo
       DATABASE_URL: postgresql+psycopg://accessgraph:accessgraph@db:5432/accessgraph
       REDIS_URL: redis://redis:6379/0
+      SYNC_INTERVAL_SECONDS: ${SYNC_INTERVAL_SECONDS:-300}
       SECRET_KEY: ${SECRET_KEY:-local-demo-only}
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
       GITHUB_APP_ID: ${GITHUB_APP_ID:-}
@@ -77,6 +85,20 @@ services:
       SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
       SLACK_REDIRECT_URI: ${SLACK_REDIRECT_URI:-}
       SLACK_API_BASE: ${SLACK_API_BASE:-https://slack.com/api}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  beat:
+    build: .
+    command: celery -A app.sync.celery_app:celery_app beat --loglevel=info
+    environment:
+      ENVIRONMENT: demo
+      DATABASE_URL: postgresql+psycopg://accessgraph:accessgraph@db:5432/accessgraph
+      REDIS_URL: redis://redis:6379/0
+      SYNC_INTERVAL_SECONDS: ${SYNC_INTERVAL_SECONDS:-300}
     depends_on:
       migrate:
         condition: service_completed_successfully
